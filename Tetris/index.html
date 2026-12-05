@@ -1,0 +1,820 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Classic tetris</title>
+    
+    <!-- ПОДКЛЮЧЕНИЕ VK BRIDGE SDK -->
+    <script src="https://unpkg.com/@vkontakte/vk-bridge/dist/browser.min.js"></script>
+
+    <style>
+        /* --- ОБЩИЕ СТИЛИ --- */
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-image: url('img/bgfone.jpeg'); 
+            background-size: cover;
+            background-position: center;
+            background-repeat: no-repeat;
+            background-color: #1a1a1a;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            touch-action: none;
+        }
+
+        /* --- ГЛАВНОЕ МЕНЮ --- */
+        #main-menu {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.8);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 200;
+            transition: opacity 0.3s;
+        }
+
+        #main-menu.hidden { opacity: 0; pointer-events: none; }
+
+        .menu-title {
+            color: #00FFFF;
+            font-size: 64px;
+            font-weight: bold;
+            text-shadow: 0 0 20px rgba(0, 255, 255, 0.6);
+            margin-bottom: 50px;
+            text-transform: uppercase;
+            letter-spacing: 5px;
+        }
+
+        .menu-btn {
+            padding: 15px 40px;
+            font-size: 24px;
+            font-weight: bold;
+            border: none;
+            border-radius: 10px;
+            cursor: pointer;
+            margin-bottom: 20px;
+            width: 300px;
+            transition: transform 0.1s, background-color 0.2s;
+            color: white;
+            text-transform: uppercase;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+        }
+
+        .menu-btn:active { transform: scale(0.95); }
+        
+        #btn-play { background-color: #4CAF50; }
+        #btn-play:hover { background-color: #45a049; }
+
+        #btn-login { background-color: #2787F5; display: flex; align-items: center; justify-content: center; gap: 10px; }
+        #btn-login:hover { background-color: #1e6bc2; }
+        #btn-login.logged-in { background-color: #555; cursor: default; }
+
+        #btn-leaderboard { background-color: #9C27B0; }
+        #btn-leaderboard:hover { background-color: #7B1FA2; }
+
+        /* --- ОКНО ЛИДЕРБОРДА --- */
+        #leaderboard-modal {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0, 0, 0, 0.9);
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            z-index: 300; opacity: 0; pointer-events: none; transition: opacity 0.3s;
+        }
+        #leaderboard-modal.active { opacity: 1; pointer-events: auto; }
+
+        .leaderboard-list {
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 10px;
+            padding: 20px;
+            width: 350px;
+            max-height: 400px;
+            overflow-y: auto;
+            color: white;
+            margin-bottom: 20px;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+
+        .leaderboard-item {
+            display: flex; justify-content: space-between; padding: 10px 0;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1); font-size: 18px;
+        }
+        .leaderboard-item:last-child { border-bottom: none; }
+        .lb-rank { color: #FFD700; font-weight: bold; width: 30px; }
+        .lb-name { flex-grow: 1; margin-left: 10px; }
+        .lb-score { color: #00FFFF; font-weight: bold; }
+
+        /* --- КОНТЕЙНЕР ИГРЫ --- */
+        .game-container {
+            display: flex; align-items: center; justify-content: center; gap: 40px; padding: 20px; position: relative; display: none;
+        }
+        .game-container.active { display: flex; }
+
+        .canvas-wrapper { position: relative; width: 540px; height: 540px; }
+
+        canvas {
+            background-color: rgba(0, 0, 0, 0.65);
+            border: 3px solid rgba(255, 255, 255, 0.4);
+            border-radius: 12px;
+            box-shadow: 0 0 40px rgba(0,0,0,0.9);
+            width: 100%; height: 100%; display: block;
+        }
+
+        /* --- ИНТЕРФЕЙС ИГРЫ --- */
+        .ui-overlay {
+            position: absolute; top: 15px; left: 15px; color: white; font-weight: bold;
+            text-shadow: 1px 1px 3px black; pointer-events: none; display: flex; flex-direction: column; gap: 5px;
+        }
+        .ui-overlay .score { font-size: 24px; color: #00FFFF; }
+        .ui-overlay .highscore { font-size: 16px; color: #FFFF00; opacity: 0.8; }
+
+        /* --- GAME OVER --- */
+        .game-over-screen {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background-color: rgba(0, 0, 0, 0.85); border-radius: 12px;
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            z-index: 100; opacity: 0; pointer-events: none; transition: opacity 0.3s ease;
+        }
+        .game-over-screen.active { opacity: 1; pointer-events: auto; }
+        .game-over-screen h2 { color: #ff4c4c; font-size: 42px; margin-bottom: 10px; text-transform: uppercase; text-shadow: 0 0 10px rgba(255, 76, 76, 0.5); }
+        .final-score { font-size: 24px; color: white; margin-bottom: 30px; }
+
+        .game-over-btn {
+            padding: 15px 30px; font-size: 18px; font-weight: bold; border: none; border-radius: 8px; cursor: pointer; margin-bottom: 15px; width: 80%; transition: transform 0.1s; color: white; text-transform: uppercase;
+        }
+        .game-over-btn:active { transform: scale(0.95); }
+        #btn-restart { background-color: #4CAF50; }
+        #btn-continue { background-color: #FF9800; }
+        #btn-menu { background-color: #607D8B; margin-top: 10px; }
+
+        /* --- РЕКЛАМА --- */
+        .ad-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0, 0, 0, 0.95); display: flex; justify-content: center; align-items: center; z-index: 1000; color: white; font-size: 24px; flex-direction: column; opacity: 0; pointer-events: none; transition: opacity 0.3s;
+        }
+        .ad-overlay.active { opacity: 1; pointer-events: auto; }
+
+        /* --- АНИМАЦИЯ ВЗРЫВА --- */
+        .boom-effect {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%) scale(0); pointer-events: none; z-index: 10; animation: boomAnimation 0.5s forwards ease-out; filter: drop-shadow(0px 0px 10px rgba(255, 200, 0, 0.8)); mix-blend-mode: multiply; 
+        }
+        @keyframes boomAnimation {
+            0% { transform: translate(-50%, -50%) scale(0.2); opacity: 1; }
+            70% { transform: translate(-50%, -50%) scale(1.1); opacity: 1; }
+            100% { transform: translate(-50%, -50%) scale(1.2); opacity: 0; }
+        }
+
+        /* --- УПРАВЛЕНИЕ --- */
+        .controls { display: flex; flex-direction: column; align-items: center; gap: 15px; }
+        .horizontal-controls { display: flex; gap: 15px; }
+        .btn {
+            width: 80px; height: 80px; border: none; background-color: transparent; background-size: contain; background-repeat: no-repeat; background-position: center; cursor: pointer; outline: none; transition: transform 0.1s; -webkit-appearance: none; appearance: none;
+        }
+        .btn:active, .btn.pressed { transform: scale(0.9); }
+
+        #btn-up { background-image: url('img/key_up_normal.png'); }
+        #btn-down { background-image: url('img/key_down_normal.png'); }
+        #btn-left { background-image: url('img/key_left_normal.png'); }
+        #btn-right { background-image: url('img/key_right_normal.png'); }
+        #btn-up:active, #btn-up.pressed { background-image: url('img/key_up_pressed.png'); }
+        #btn-down:active, #btn-down.pressed { background-image: url('img/key_down_pressed.png'); }
+        #btn-left:active, #btn-left.pressed { background-image: url('img/key_left_pressed.png'); }
+        #btn-right:active, #btn-right.pressed { background-image: url('img/key_right_pressed.png'); }
+
+        @media (max-width: 900px) {
+            .menu-title { font-size: 42px; }
+            .menu-btn { width: 250px; font-size: 18px; }
+            .game-container { flex-direction: column; gap: 20px; padding: 10px; }
+            .canvas-wrapper { width: 300px; height: 300px; }
+            .game-over-screen h2 { font-size: 28px; }
+            .final-score { font-size: 18px; }
+            .game-over-btn { font-size: 14px; padding: 10px 15px; }
+            .leaderboard-list { width: 280px; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="ad-overlay" id="ad-overlay">
+        <div>Загрузка рекламы...</div>
+        <div style="font-size: 16px; margin-top: 10px; color: #aaa;">(VK Ads)</div>
+    </div>
+
+    <!-- ГЛАВНОЕ МЕНЮ -->
+    <div id="main-menu">
+        <div class="menu-title">ТЕТРИС</div>
+        <button class="menu-btn" id="btn-login">
+            <span id="login-text">Войти через VK</span>
+        </button>
+        <button class="menu-btn" id="btn-play">Играть</button>
+        <button class="menu-btn" id="btn-leaderboard">Лидерборд</button>
+    </div>
+
+    <!-- ОКНО ЛИДЕРБОРДА -->
+    <div id="leaderboard-modal">
+        <h2 style="color: white; margin-bottom: 20px;">ТОП ИГРОКОВ</h2>
+        <div class="leaderboard-list" id="leaderboard-list">
+            <!-- Сюда будут добавляться записи -->
+        </div>
+        <button class="menu-btn" id="btn-close-lb" style="width: 200px; background-color: #607D8B;">Закрыть</button>
+    </div>
+
+    <!-- КОНТЕЙНЕР ИГРЫ -->
+    <div class="game-container" id="game-container">
+        <div class="canvas-wrapper" id="canvas-wrapper">
+            <canvas id="tetris" width="540" height="540"></canvas>
+            
+            <div class="ui-overlay">
+                <div class="score" id="score-display">Очки: 0</div>
+                <div class="highscore" id="highscore-display">Рекорд: 0</div>
+            </div>
+
+            <div class="game-over-screen" id="game-over-screen">
+                <h2>Ты проиграл!</h2>
+                <div class="final-score" id="final-score-display">Ваш результат: 0</div>
+                <button class="game-over-btn" id="btn-restart">Заново</button>
+                <button class="game-over-btn" id="btn-continue">Продолжить за рекламу</button>
+                <button class="game-over-btn" id="btn-menu">В главное меню</button>
+            </div>
+        </div>
+
+        <div class="controls">
+            <button class="btn" id="btn-up"></button>
+            <div class="horizontal-controls">
+                <button class="btn" id="btn-left"></button>
+                <button class="btn" id="btn-down"></button>
+                <button class="btn" id="btn-right"></button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- ИНИЦИАЛИЗАЦИЯ VK ---
+        let vkUser = null; 
+        let isVKInitialized = false;
+        let isVKStorageAvailable = false;
+
+        if (typeof vkBridge !== 'undefined') {
+            vkBridge.send('VKWebAppInit').then(() => {
+                isVKInitialized = true;
+                isVKStorageAvailable = true;
+                console.log('VK Bridge инициализирован. Storage доступен.');
+                checkVKAuth();
+            });
+        } else {
+            console.log('VK Bridge не найден. Используем локальное хранилище (localStorage).');
+        }
+
+        // --- АВТОРИЗАЦИЯ ---
+        const btnLogin = document.getElementById('btn-login');
+        const loginText = document.getElementById('login-text');
+
+        function checkVKAuth() {
+            if (!isVKInitialized) return;
+            vkBridge.send('VKWebAppGetUserInfo')
+                .then((data) => {
+                    vkUser = data;
+                    updateLoginUI();
+                })
+                .catch((error) => {
+                    console.log('Пользователь не авторизован', error);
+                });
+        }
+
+        function updateLoginUI() {
+            if (vkUser) {
+                loginText.innerText = `Вы: ${vkUser.first_name}`;
+                btnLogin.classList.add('logged-in');
+                btnLogin.disabled = true;
+            } else {
+                loginText.innerText = 'Войти через VK';
+                btnLogin.classList.remove('logged-in');
+                btnLogin.disabled = false;
+            }
+        }
+
+        btnLogin.addEventListener('click', () => {
+            if (vkUser) return;
+            if (isVKInitialized) {
+                vkBridge.send('VKWebAppGetUserInfo')
+                    .then((data) => {
+                        vkUser = data;
+                        updateLoginUI();
+                        alert(`Успешный вход! Привет, ${vkUser.first_name}`);
+                    })
+                    .catch((error) => {
+                        console.error(error);
+                        alert('Ошибка входа. Убедитесь, что игра открыта внутри VK.');
+                    });
+            } else {
+                // Локальный тест
+                vkUser = { id: 12345, first_name: 'Тестовый', last_name: 'Игрок' };
+                updateLoginUI();
+                alert('VK не найден. Использован тестовый аккаунт.');
+            }
+        });
+
+        // --- ОБЛАЧНЫЙ ЛИДЕРБОРД (VK STORAGE) ---
+
+        // Вспомогательная функция для получения всех ключей хранилища (в VK нет функции "получить всё", только по одному или список ключей)
+        // Поэтому мы будем сохранять список ключей под специальным ключом "leaderboard_keys"
+        
+        async function saveScoreToLeaderboard(name, score) {
+            if (!isVKStorageAvailable) {
+                // Локальное сохранение (если игра не в VK)
+                let lb = JSON.parse(localStorage.getItem('tetrisLeaderboard')) || [];
+                const existingIndex = lb.findIndex(p => p.name === name);
+                if (existingIndex !== -1) {
+                    if (score > lb[existingIndex].score) lb[existingIndex].score = score;
+                } else {
+                    lb.push({ name: name, score: score });
+                }
+                localStorage.setItem('tetrisLeaderboard', JSON.stringify(lb));
+                return;
+            }
+
+            try {
+                // 1. Получаем текущий список ключей игроков
+                let keysData = await vkBridge.send('VKWebAppStorageGet', { keys: ['leaderboard_keys'] });
+                let keysList = [];
+                if (keysData.keys && keysData.keys[0] && keysData.keys[0].value) {
+                    keysList = JSON.parse(keysData.keys[0].value);
+                }
+
+                // 2. Формируем уникальный ключ для игрока (например, user_12345)
+                const userKey = `user_${vkUser ? vkUser.id : 'guest_' + Math.floor(Math.random() * 10000)}`;
+                const userData = JSON.stringify({ name: name, score: score });
+
+                // 3. Сохраняем очки игрока
+                await vkBridge.send('VKWebAppStorageSet', {
+                    key: userKey,
+                    value: userData
+                });
+
+                // 4. Если этого ключа нет в списке, добавляем и сохраняем список
+                if (!keysList.includes(userKey)) {
+                    keysList.push(userKey);
+                    await vkBridge.send('VKWebAppStorageSet', {
+                        key: 'leaderboard_keys',
+                        value: JSON.stringify(keysList)
+                    });
+                }
+
+                console.log('Очки сохранены в VK Storage');
+            } catch (error) {
+                console.error('Ошибка сохранения в VK Storage:', error);
+                // Фолбэк на localStorage при ошибке
+                let lb = JSON.parse(localStorage.getItem('tetrisLeaderboard')) || [];
+                lb.push({ name: name, score: score });
+                localStorage.setItem('tetrisLeaderboard', JSON.stringify(lb));
+            }
+        }
+
+        async function fetchLeaderboard() {
+            if (!isVKStorageAvailable) {
+                // Локальный лидерборд
+                let lb = JSON.parse(localStorage.getItem('tetrisLeaderboard')) || [];
+                lb.sort((a, b) => b.score - a.score);
+                return lb.slice(0, 10);
+            }
+
+            try {
+                // 1. Получаем список ключей
+                let keysData = await vkBridge.send('VKWebAppStorageGet', { keys: ['leaderboard_keys'] });
+                let keysList = [];
+                if (keysData.keys && keysData.keys[0] && keysData.keys[0].value) {
+                    keysList = JSON.parse(keysData.keys[0].value);
+                }
+
+                if (keysList.length === 0) return [];
+
+                // 2. Запрашиваем данные по всем ключам
+                let playersData = await vkBridge.send('VKWebAppStorageGet', { keys: keysList });
+                
+                let leaderboard = [];
+                playersData.keys.forEach(item => {
+                    if (item.value) {
+                        try {
+                            const parsed = JSON.parse(item.value);
+                            // Убедимся, что это не служебный ключ
+                            if (parsed.name && parsed.score !== undefined) {
+                                leaderboard.push(parsed);
+                            }
+                        } catch (e) {}
+                    }
+                });
+
+                // 3. Сортируем и возвращаем топ-10
+                leaderboard.sort((a, b) => b.score - a.score);
+                return leaderboard.slice(0, 10);
+
+            } catch (error) {
+                console.error('Ошибка загрузки лидерборда из VK Storage:', error);
+                // Фолбэк
+                let lb = JSON.parse(localStorage.getItem('tetrisLeaderboard')) || [];
+                lb.sort((a, b) => b.score - a.score);
+                return lb.slice(0, 10);
+            }
+        }
+
+        // --- ОТОБРАЖЕНИЕ ЛИДЕРБОРДА ---
+        const btnLeaderboard = document.getElementById('btn-leaderboard');
+        const leaderboardModal = document.getElementById('leaderboard-modal');
+        const btnCloseLb = document.getElementById('btn-close-lb');
+        const leaderboardList = document.getElementById('leaderboard-list');
+
+        async function renderLeaderboard() {
+            leaderboardList.innerHTML = '<div style="text-align:center; padding:20px;">Загрузка...</div>';
+            const lb = await fetchLeaderboard();
+            
+            leaderboardList.innerHTML = '';
+            
+            if (lb.length === 0) {
+                leaderboardList.innerHTML = '<div style="text-align:center; padding:20px;">Пока нет рекордов</div>';
+                return;
+            }
+
+            lb.forEach((item, index) => {
+                const div = document.createElement('div');
+                div.className = 'leaderboard-item';
+                div.innerHTML = `
+                    <span class="lb-rank">${index + 1}.</span>
+                    <span class="lb-name">${item.name}</span>
+                    <span class="lb-score">${item.score}</span>
+                `;
+                leaderboardList.appendChild(div);
+            });
+        }
+
+        btnLeaderboard.addEventListener('click', () => {
+            leaderboardModal.classList.add('active');
+            renderLeaderboard();
+        });
+
+        btnCloseLb.addEventListener('click', () => {
+            leaderboardModal.classList.remove('active');
+        });
+
+        // --- ПЕРЕХОД В ИГРУ ---
+        const mainMenu = document.getElementById('main-menu');
+        const gameContainer = document.getElementById('game-container');
+        const btnPlay = document.getElementById('btn-play');
+        const btnMenu = document.getElementById('btn-menu');
+
+        btnPlay.addEventListener('click', () => {
+            mainMenu.classList.add('hidden');
+            gameContainer.classList.add('active');
+            startGame();
+        });
+
+        btnMenu.addEventListener('click', () => {
+            gameContainer.classList.remove('active');
+            mainMenu.classList.remove('hidden');
+            gameOverScreen.classList.remove('active');
+            gameOver = true;
+            arena = createMatrix(COLS, ROWS);
+            draw();
+        });
+
+        // --- ИГРОВАЯ ЛОГИКА ---
+        const canvas = document.getElementById('tetris');
+        const context = canvas.getContext('2d');
+        const wrapper = document.getElementById('canvas-wrapper');
+        
+        const gameOverScreen = document.getElementById('game-over-screen');
+        const btnRestart = document.getElementById('btn-restart');
+        const btnContinue = document.getElementById('btn-continue');
+        const adOverlay = document.getElementById('ad-overlay');
+        
+        const scoreDisplay = document.getElementById('score-display');
+        const highscoreDisplay = document.getElementById('highscore-display');
+        const finalScoreDisplay = document.getElementById('final-score-display');
+
+        const COLS = 12;
+        const ROWS = 12;
+        const BLOCK_SIZE = 45; 
+
+        context.scale(BLOCK_SIZE, BLOCK_SIZE);
+
+        const COLORS = [
+            null, '#00FFFF', '#0000FF', '#FFA500', '#FFFF00', '#00FF00', '#800080', '#FF0000'
+        ];
+
+        const SHAPES = [
+            [],
+            [[1, 1, 1, 1]], [[2, 0, 0], [2, 2, 2]], [[0, 0, 3], [3, 3, 3]],
+            [[4, 4], [4, 4]], [[0, 5, 5], [5, 5, 0]], [[0, 6, 0], [6, 6, 6]], [[7, 7, 0], [0, 7, 7]]
+        ];
+
+        function createMatrix(w, h) {
+            const matrix = [];
+            while (h--) matrix.push(new Array(w).fill(0));
+            return matrix;
+        }
+
+        let arena = createMatrix(COLS, ROWS);
+        let player = { pos: {x: 0, y: 0}, matrix: null };
+        
+        let dropCounter = 0;
+        let dropInterval = 1000;
+        let lastTime = 0;
+        let gameOver = true; 
+        let isAnimating = false; 
+        
+        let score = 0;
+        let highScore = parseInt(localStorage.getItem('tetrisHighScore')) || 0;
+
+        highscoreDisplay.innerText = `Рекорд: ${highScore}`;
+
+        function updateScoreDisplay() {
+            scoreDisplay.innerText = `Очки: ${score}`;
+            if (score > highScore) {
+                highScore = score;
+                highscoreDisplay.innerText = `Рекорд: ${highScore}`;
+                localStorage.setItem('tetrisHighScore', highScore);
+            }
+        }
+
+        function drawMatrix(matrix, offset) {
+            matrix.forEach((row, y) => {
+                row.forEach((value, x) => {
+                    if (value !== 0) {
+                        context.fillStyle = COLORS[value];
+                        context.fillRect(x + offset.x, y + offset.y, 1, 1);
+                        context.strokeStyle = 'rgba(0,0,0,0.9)';
+                        context.lineWidth = 0.08;
+                        context.strokeRect(x + offset.x, y + offset.y, 1, 1);
+                    }
+                });
+            });
+        }
+
+        function draw() {
+            context.clearRect(0, 0, canvas.width, canvas.height);
+            drawMatrix(arena, {x: 0, y: 0});
+            if (!gameOver) drawMatrix(player.matrix, player.pos);
+        }
+
+        function merge(arena, player) {
+            player.matrix.forEach((row, y) => {
+                row.forEach((value, x) => {
+                    if (value !== 0) {
+                        arena[y + player.pos.y][x + player.pos.x] = value;
+                    }
+                });
+            });
+        }
+
+        function createRotatedMatrix(matrix) {
+            let newMatrix = matrix[0].map((_, colIndex) => matrix.map(row => row[colIndex]));
+            newMatrix.forEach(row => row.reverse());
+            return newMatrix;
+        }
+
+        function playerRotate() {
+            if (gameOver || isAnimating) return;
+            if (player.matrix.length === 2 && player.matrix[0].length === 2) return;
+
+            const rotated = createRotatedMatrix(player.matrix);
+            const oldMatrix = player.matrix;
+            const oldPos = {x: player.pos.x, y: player.pos.y};
+            player.matrix = rotated;
+
+            if (collide(arena, player)) {
+                const kicks = [1, -1, 2, -2];
+                let kicked = false;
+                for (let kick of kicks) {
+                    player.pos.x = oldPos.x + kick;
+                    if (!collide(arena, player)) { kicked = true; break; }
+                }
+                if (!kicked) {
+                    player.matrix = oldMatrix;
+                    player.pos.x = oldPos.x;
+                    player.pos.y = oldPos.y;
+                }
+            }
+        }
+
+        function collide(arena, player) {
+            const m = player.matrix;
+            const o = player.pos;
+            for (let y = 0; y < m.length; ++y) {
+                for (let x = 0; x < m[y].length; ++x) {
+                    if (m[y][x] !== 0) {
+                        let arenaY = y + o.y;
+                        let arenaX = x + o.x;
+                        if (arenaY >= arena.length || arenaX < 0 || arenaX >= arena[0].length) return true;
+                        if (arena[arenaY][arenaX] !== 0) return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        function playerReset() {
+            const pieces = 'IJLOSTZ';
+            const type = pieces[(pieces.length * Math.random()) | 0];
+            const typeIndex = pieces.indexOf(type) + 1;
+            
+            player.matrix = JSON.parse(JSON.stringify(SHAPES[typeIndex]));
+            player.pos.y = 0;
+            player.pos.x = (arena[0].length / 2 | 0) - (player.matrix[0].length / 2 | 0);
+
+            if (collide(arena, player)) {
+                gameOver = true;
+                finalScoreDisplay.innerText = `Ваш результат: ${score}`;
+                
+                // Сохраняем результат в облако
+                const playerName = vkUser ? `${vkUser.first_name} ${vkUser.last_name}` : 'Гость';
+                saveScoreToLeaderboard(playerName, score);
+
+                gameOverScreen.classList.add('active');
+            }
+        }
+
+        function arenaSweep() {
+            let linesCleared = 0;
+            outer: for (let y = arena.length - 1; y >= 0; --y) {
+                for (let x = 0; x < arena[y].length; ++x) {
+                    if (arena[y][x] === 0) continue outer;
+                }
+                
+                arena[y].fill(1); 
+                triggerBoomAnimation(y);
+                
+                const row = arena.splice(y, 1)[0];
+                arena.unshift(new Array(COLS).fill(0));
+                linesCleared++;
+                ++y; 
+            }
+
+            if (linesCleared > 0) {
+                let points = 0;
+                if (linesCleared === 1) points = 10;
+                else if (linesCleared === 2) points = 30;
+                else if (linesCleared === 3) points = 60;
+                else if (linesCleared >= 4) points = 100 + (linesCleared - 4) * 50;
+                
+                score += points;
+                updateScoreDisplay();
+
+                isAnimating = true;
+                setTimeout(() => { isAnimating = false; }, 400);
+            }
+        }
+
+        function triggerBoomAnimation(rowIndex) {
+            const img = document.createElement('img');
+            img.src = 'img/boom.gif';
+            img.classList.add('boom-effect');
+            
+            const rowHeightPx = wrapper.clientHeight / ROWS;
+            const topPosition = rowIndex * rowHeightPx;
+            
+            img.style.top = `${topPosition + rowHeightPx / 2}px`;
+            img.style.left = '50%';
+            
+            const size = wrapper.clientWidth / COLS * 3; 
+            img.style.width = `${size}px`;
+            img.style.height = `${size}px`;
+
+            wrapper.appendChild(img);
+
+            setTimeout(() => {
+                if (img.parentNode) {
+                    img.parentNode.removeChild(img);
+                }
+            }, 500);
+        }
+
+        function playerDrop() {
+            if (gameOver || isAnimating) return;
+            player.pos.y++;
+            if (collide(arena, player)) {
+                player.pos.y--;
+                merge(arena, player);
+                playerReset();
+                arenaSweep();
+            }
+            dropCounter = 0;
+        }
+
+        function playerMove(dir) {
+            if (gameOver || isAnimating) return;
+            player.pos.x += dir;
+            if (collide(arena, player)) {
+                player.pos.x -= dir;
+            }
+        }
+
+        function update(time = 0) {
+            if (!gameOver) {
+                const deltaTime = time - lastTime;
+                lastTime = time;
+                if (!isAnimating) {
+                    dropCounter += deltaTime;
+                    if (dropCounter > dropInterval) playerDrop();
+                }
+                draw();
+            }
+            requestAnimationFrame(update);
+        }
+
+        function startGame() {
+            arena = createMatrix(COLS, ROWS);
+            score = 0;
+            updateScoreDisplay();
+            gameOver = false;
+            playerReset();
+            dropCounter = 0;
+            lastTime = performance.now();
+            gameOverScreen.classList.remove('active');
+            update();
+        }
+
+        function flashButton(btnId) {
+            const btn = document.getElementById(btnId);
+            if (!btn) return;
+            btn.classList.add('pressed');
+            setTimeout(() => { btn.classList.remove('pressed'); }, 150);
+        }
+
+        // --- КНОПКИ ИГРЫ ---
+
+        btnRestart.addEventListener('click', () => {
+            startGame();
+        });
+
+        function onAdFinished() {
+            adOverlay.classList.remove('active'); 
+            for (let y = 0; y < ROWS / 2; y++) {
+                arena[y].fill(0); 
+            }
+            gameOverScreen.classList.remove('active');
+            gameOver = false;
+            playerReset(); 
+            dropCounter = 0;
+            lastTime = performance.now();
+        }
+
+        btnContinue.addEventListener('click', () => {
+            adOverlay.classList.add('active');
+
+            if (typeof vkBridge !== 'undefined') {
+                vkBridge.send('VKWebAppShowNativeAds', { ad_format: 'reward' })
+                    .then((data) => {
+                        if (data.result) {
+                            onAdFinished(); 
+                        } else {
+                            adOverlay.classList.remove('active');
+                        }
+                    })
+                    .catch((error) => {
+                        console.error('Ошибка рекламы VK:', error);
+                        adOverlay.classList.remove('active'); 
+                    });
+            } else {
+                setTimeout(() => {
+                    onAdFinished();
+                }, 1500); 
+            }
+        });
+
+        // --- УПРАВЛЕНИЕ ---
+        document.addEventListener('keydown', event => {
+            if (event.repeat || isAnimating || gameOver) return;
+            if (event.keyCode === 37) { playerMove(-1); flashButton('btn-left'); }
+            else if (event.keyCode === 39) { playerMove(1); flashButton('btn-right'); }
+            else if (event.keyCode === 40) { playerDrop(); flashButton('btn-down'); }
+            else if (event.keyCode === 38) { playerRotate(); flashButton('btn-up'); }
+        });
+
+        function bindButton(id, action) {
+            const btn = document.getElementById(id);
+            const handler = (e) => {
+                e.preventDefault(); 
+                action();
+            };
+            btn.addEventListener('pointerdown', handler);
+            btn.addEventListener('touchstart', handler, {passive: false}); 
+        }
+
+        bindButton('btn-left', () => playerMove(-1));
+        bindButton('btn-right', () => playerMove(1));
+        bindButton('btn-down', () => playerDrop());
+        bindButton('btn-up', () => playerRotate());
+
+        // Инициализация
+        draw();
+    </script>
+</body>
+</html>
